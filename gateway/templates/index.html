@@ -1,191 +1,154 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Gateway Industrial</title>
-
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='experimentos.css') }}">
     <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='graficos.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='ensaios.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='resultados.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='navegacao.js') }}" defer></script>
 </head>
-
 <body>
     <main class="container">
-
-        <!-- Cabecalho da pagina -->
         <header class="cabecalho">
             <div>
                 <h1>Gateway Industrial</h1>
-                <p>Gerenciamento de regras de comunicação entre servidores e CLPs</p>
+                <p>Comunicação industrial e aquisição experimental somente de leitura</p>
             </div>
-
-            <button id="botao-adicionar" class="botao primario" type="button">
-                + Adicionar
-            </button>
         </header>
 
-        <!-- Estados dos servicos permanentes -->
-        <section class="painel-servicos">
-            <div class="servico">
-                <span class="indicador" id="indicador-mqtt"></span>
-                <div>
-                    <strong>MQTT</strong>
-                    <span id="status-mqtt">Verificando...</span>
-                </div>
-            </div>
+        <nav class="abas" aria-label="Seções do gateway">
+            <button class="aba-botao ativa" type="button" data-aba="regras">Regras</button>
+            <button class="aba-botao" type="button" data-aba="ensaios">Ensaios</button>
+            <button class="aba-botao" type="button" data-aba="resultados">Resultados</button>
+        </nav>
 
-            <div class="servico">
-                <span class="indicador" id="indicador-opcua"></span>
-                <div>
-                    <strong>OPC UA</strong>
-                    <span id="status-opcua">Verificando...</span>
-                </div>
-            </div>
-
-            <div class="servico">
-                <span class="indicador" id="indicador-clp"></span>
-                <div>
-                    <strong>Comunicação CLP</strong>
-                    <span id="status-clp">Verificando...</span>
-                </div>
-            </div>
-        </section>
-
-        <!-- Mensagens de sucesso ou erro -->
         <div id="mensagem" class="mensagem oculto" role="status" aria-live="polite"></div>
 
-        <!-- Tabela de regras cadastradas -->
-        <section class="painel-tabela">
-            <div class="titulo-tabela">
-                <h2>Regras de comunicação</h2>
-                <span id="contador-regras">0 regras</span>
-            </div>
+        <section id="aba-regras" class="conteudo-aba ativo">
+            <section class="painel-servicos">
+                <div class="servico"><span class="indicador" id="indicador-mqtt"></span><div><strong>MQTT</strong><span id="status-mqtt">Verificando...</span></div></div>
+                <div class="servico"><span class="indicador" id="indicador-opcua"></span><div><strong>OPC UA</strong><span id="status-opcua">Verificando...</span></div></div>
+                <div class="servico"><span class="indicador" id="indicador-clp"></span><div><strong>Comunicação CLP</strong><span id="status-clp">Verificando...</span></div></div>
+                <div class="servico"><span class="indicador" id="indicador-mdns"></span><div><strong>mDNS</strong><span id="status-mdns">Verificando...</span></div></div>
+            </section>
 
-            <div class="tabela-rolagem">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Protocolo</th>
-                            <th>Direção</th>
-                            <th>Porta</th>
-                            <th>Tópico / Nó</th>
-                            <th>Parâmetro</th>
-                            <th>Tipo</th>
-                            <th>IP do CLP</th>
-                            <th>Memória</th>
-                            <th>Valor</th>
-                            <th>Situação</th>
-                            <th>Ações</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="corpo-tabela">
-                        <tr>
-                            <td colspan="11" class="tabela-vazia">
-                                Carregando regras...
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            <section class="painel-tabela">
+                <div class="titulo-tabela">
+                    <div><h2>Regras de comunicação</h2><span id="contador-regras">0 regras</span></div>
+                    <button id="botao-adicionar" class="botao primario" type="button">+ Adicionar</button>
+                </div>
+                <div class="tabela-rolagem">
+                    <table>
+                        <thead><tr><th>Protocolo</th><th>Direção</th><th>Porta</th><th>Tópico / Nó</th><th>Parâmetro</th><th>Tipo</th><th>IP do CLP</th><th>Memória</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
+                        <tbody id="corpo-tabela"><tr><td colspan="11" class="tabela-vazia">Carregando regras...</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
         </section>
 
+        <section id="aba-ensaios" class="conteudo-aba">
+            <div class="alerta-seguranca">
+                <strong>Aquisição somente de leitura.</strong>
+                Este módulo não altera SP, MV, regras, saídas ou qualquer memória do CLP.
+            </div>
+
+            <div class="grade-ensaios">
+                <form id="formulario-config-clp" class="cartao">
+                    <div class="titulo-cartao"><h2>Configuração Snap7</h2><span>Preencha após identificar as tags no TIA Portal</span></div>
+                    <div class="grade-formulario grade-config-basica">
+                        <div class="campo"><label for="ensaio-ip-clp">IP do CLP</label><input id="ensaio-ip-clp" type="text" placeholder="Preencher posteriormente"></div>
+                        <div class="campo"><label for="ensaio-rack">Rack</label><input id="ensaio-rack" type="number" min="0" max="7"></div>
+                        <div class="campo"><label for="ensaio-slot">Slot</label><input id="ensaio-slot" type="number" min="0" max="31"></div>
+                        <div class="campo"><label for="ensaio-intervalo">Intervalo nominal (ms)</label><input id="ensaio-intervalo" type="number" min="50" max="60000"></div>
+                    </div>
+                    <div id="configuracao-variaveis" class="configuracao-variaveis"></div>
+                    <div class="acoes-cartao"><button class="botao secundario" type="submit">Salvar configuração</button></div>
+                </form>
+
+                <form id="formulario-ensaio" class="cartao">
+                    <div class="titulo-cartao"><h2>Novo ensaio</h2><span>O cenário é apenas identificação experimental</span></div>
+                    <div class="grade-formulario">
+                        <div class="campo campo-largo"><label for="ensaio-cenario">Cenário</label><select id="ensaio-cenario" required><option value="">Selecione...</option><option value="SENSOR_ORIGINAL">Sensor original da planta, sem gateway</option><option value="ULTRASSONICO_MQTT">Sensor ultrassônico, gateway MQTT</option><option value="ULTRASSONICO_OPCUA">Sensor ultrassônico, gateway OPC UA</option></select></div>
+                        <div class="campo"><label for="ensaio-codigo">Código / identificação</label><input id="ensaio-codigo" maxlength="100" required></div>
+                        <div class="campo"><label for="ensaio-operador">Operador</label><input id="ensaio-operador" maxlength="100"></div>
+                        <div class="campo"><label for="analise-banda">Banda de acomodação (%)</label><input id="analise-banda" type="number" min="0.1" max="50" step="0.1" value="2"></div>
+                        <div class="campo"><label for="analise-permanencia">Permanência na banda (s)</label><input id="analise-permanencia" type="number" min="0" step="0.1" value="1"></div>
+                        <div class="campo"><label for="analise-limiar">Limiar mínimo do degrau</label><input id="analise-limiar" type="number" min="0" step="any" value="0"></div>
+                        <div class="campo campo-largo"><label class="linha-checkbox"><input id="relogios-sincronizados" type="checkbox"> Confirmo que ESP32 e TV Box estão sincronizadas e foram validadas no laboratório</label><small>Sem esta confirmação, a latência entre dispositivos permanece indisponível.</small></div>
+                        <div class="campo campo-largo"><label for="ensaio-observacoes">Observações</label><textarea id="ensaio-observacoes" maxlength="2000" rows="3"></textarea></div>
+                        <div class="campo campo-largo"><label for="parametros-experimentais">Parâmetros experimentais adicionais (JSON)</label><textarea id="parametros-experimentais" rows="4">{}</textarea><small>Ex.: ganhos do controlador, condição inicial e nível do degrau.</small></div>
+                    </div>
+                    <div class="acoes-coleta">
+                        <button id="botao-iniciar-coleta" class="botao primario" type="submit">Iniciar coleta</button>
+                        <button id="botao-finalizar-coleta" class="botao perigo" type="button" disabled>Finalizar coleta</button>
+                    </div>
+                </form>
+            </div>
+
+            <section class="cartao painel-coleta">
+                <div class="titulo-cartao"><h2>Coleta atual</h2><span id="coleta-status">Nenhuma coleta ativa</span></div>
+                <div class="indicadores-coleta">
+                    <div><span>Duração</span><strong id="coleta-duracao">—</strong></div>
+                    <div><span>Amostras</span><strong id="coleta-amostras">—</strong></div>
+                    <div><span>Válidas</span><strong id="coleta-validas">—</strong></div>
+                    <div><span>Último intervalo</span><strong id="coleta-intervalo">—</strong></div>
+                </div>
+                <div class="marcador-evento">
+                    <input id="descricao-evento" maxlength="500" placeholder="Descrição opcional do acontecimento na planta">
+                    <button id="botao-marcar-evento" class="botao secundario" type="button" disabled>Marcar evento</button>
+                </div>
+                <p id="coleta-erro" class="texto-erro"></p>
+            </section>
+        </section>
+
+        <section id="aba-resultados" class="conteudo-aba">
+            <section class="painel-tabela">
+                <div class="titulo-tabela">
+                    <div><h2>Ensaios realizados</h2><span id="contador-ensaios">0 ensaios</span></div>
+                    <div class="grupo-acoes"><button id="botao-comparar" class="botao secundario" type="button">Comparar selecionados</button><button id="botao-atualizar-resultados" class="botao secundario" type="button">Atualizar</button></div>
+                </div>
+                <div class="tabela-rolagem"><table><thead><tr><th>Comparar</th><th>Código</th><th>Cenário</th><th>Início</th><th>Duração</th><th>Amostras</th><th>Status</th><th>Ações</th></tr></thead><tbody id="corpo-resultados"><tr><td colspan="8" class="tabela-vazia">Nenhum ensaio carregado.</td></tr></tbody></table></div>
+            </section>
+
+            <section id="detalhe-resultado" class="cartao resultado-detalhe oculto">
+                <div class="titulo-cartao"><h2 id="titulo-resultado">Resultado</h2><div id="links-resultado" class="grupo-acoes"></div></div>
+                <div id="aviso-resultado" class="aviso-metricas"></div>
+                <div class="graficos"><div><h3>SP, PV e sensores</h3><canvas id="grafico-resposta"></canvas></div><div><h3>MV</h3><canvas id="grafico-mv"></canvas></div><div><h3>Latências internas do gateway</h3><canvas id="grafico-latencias"></canvas></div><div><h3>Distribuição da latência Snap7</h3><canvas id="grafico-distribuicao-latencia"></canvas></div><div><h3>Recursos da TV Box</h3><canvas id="grafico-recursos"></canvas></div></div>
+                <div class="duas-colunas"><div><h3>Métricas</h3><div class="tabela-rolagem"><table><thead><tr><th>Métrica</th><th>Valor</th><th>Validade</th></tr></thead><tbody id="corpo-metricas"></tbody></table></div></div><div><h3>Eventos</h3><div id="lista-eventos" class="lista-eventos"></div></div></div>
+            </section>
+
+            <section id="comparacao-resultados" class="cartao resultado-detalhe oculto">
+                <div class="titulo-cartao"><h2>Comparação de cenários</h2><span>Até três ensaios; curvas alinhadas pelo tempo registrado</span></div>
+                <div class="graficos"><div><h3>Comparação de PV</h3><canvas id="grafico-comparacao"></canvas></div></div>
+                <div id="tabela-comparacao" class="tabela-rolagem"></div>
+            </section>
+        </section>
     </main>
 
-    <!-- Janela utilizada para adicionar e editar regras -->
     <dialog id="janela-regra">
         <form id="formulario-regra">
-            <div class="cabecalho-formulario">
-                <h2 id="titulo-formulario">Adicionar regra</h2>
-                <button type="button" id="botao-fechar" class="botao-fechar" aria-label="Fechar">
-                    &times;
-                </button>
-            </div>
-
-            <!-- ID vazio significa que sera criada uma regra nova -->
+            <div class="cabecalho-formulario"><h2 id="titulo-formulario">Adicionar regra</h2><button type="button" id="botao-fechar" class="botao-fechar" aria-label="Fechar">&times;</button></div>
             <input type="hidden" id="regra-id">
-
             <div class="grade-formulario">
-
-                <div class="campo">
-                    <label for="protocolo">Protocolo</label>
-                    <select id="protocolo" required>
-                        <option value="MQTT">MQTT</option>
-                        <option value="OPCUA">OPC UA</option>
-                    </select>
-                </div>
-
-                <div class="campo">
-                    <label for="direcao">Direção</label>
-                    <select id="direcao" required>
-                        <option value="SERVIDOR_PARA_CLP">Servidor → CLP</option>
-                        <option value="CLP_PARA_SERVIDOR">CLP → Servidor</option>
-                    </select>
-                </div>
-
-                <div class="campo">
-                    <label for="porta">Porta</label>
-                    <input type="number" id="porta" min="1" max="65535" required>
-                </div>
-
-                <div class="campo">
-                    <label for="topico" id="rotulo-topico">Tópico MQTT</label>
-                    <input type="text" id="topico" maxlength="200" required>
-                </div>
-
-                <div class="campo">
-                    <label for="parametro">Parâmetro</label>
-                    <input type="text" id="parametro" maxlength="80" placeholder="Ex.: distancia" required>
-                </div>
-
-                <div class="campo">
-                    <label for="tipo">Tipo do dado</label>
-                    <select id="tipo" required>
-                        <option value="REAL">REAL</option>
-                        <option value="INT">INT</option>
-                        <option value="BOOL">BOOL</option>
-                        <option value="STRING">STRING</option>
-                    </select>
-                </div>
-
-                <div class="campo">
-                    <label for="ip-clp">IP do CLP</label>
-                    <input type="text" id="ip-clp" placeholder="192.168.0.1" required>
-                </div>
-
-                <div class="campo">
-                    <label for="memoria">Posição de memória</label>
-                    <input type="text" id="memoria" placeholder="MD10" required>
-                </div>
-
-                <div class="campo" id="campo-tamanho-string">
-                    <label for="tamanho-string">Tamanho da STRING</label>
-                    <input type="number" id="tamanho-string" min="1" max="254" value="32">
-                </div>
-
-                <div class="campo" id="campo-intervalo">
-                    <label for="intervalo-ms">Intervalo de leitura (ms)</label>
-                    <input type="number" id="intervalo-ms" min="50" max="60000" value="200">
-                </div>
-
+                <div class="campo"><label for="protocolo">Protocolo</label><select id="protocolo" required><option value="MQTT">MQTT</option><option value="OPCUA">OPC UA</option></select></div>
+                <div class="campo"><label for="direcao">Direção</label><select id="direcao" required><option value="SERVIDOR_PARA_CLP">Servidor → CLP</option><option value="CLP_PARA_SERVIDOR">CLP → Servidor</option></select></div>
+                <div class="campo"><label for="porta">Porta</label><input type="number" id="porta" min="1" max="65535" required></div>
+                <div class="campo"><label for="topico" id="rotulo-topico">Tópico MQTT</label><input type="text" id="topico" maxlength="200" required></div>
+                <div class="campo"><label for="parametro">Parâmetro</label><input type="text" id="parametro" maxlength="80" placeholder="Ex.: distancia" required></div>
+                <div class="campo"><label for="tipo">Tipo do dado</label><select id="tipo" required><option value="REAL">REAL</option><option value="INT">INT</option><option value="BOOL">BOOL</option><option value="STRING">STRING</option></select></div>
+                <div class="campo"><label for="ip-clp">IP do CLP</label><input type="text" id="ip-clp" placeholder="192.168.0.1" required></div>
+                <div class="campo"><label for="memoria">Posição de memória</label><input type="text" id="memoria" placeholder="MD10" required></div>
+                <div class="campo" id="campo-tamanho-string"><label for="tamanho-string">Tamanho da STRING</label><input type="number" id="tamanho-string" min="1" max="254" value="32"></div>
+                <div class="campo" id="campo-intervalo"><label for="intervalo-ms">Intervalo de leitura (ms)</label><input type="number" id="intervalo-ms" min="50" max="60000" value="200"></div>
             </div>
-
             <p class="ajuda" id="ajuda-regra"></p>
-
-            <div class="rodape-formulario">
-                <button type="button" id="botao-cancelar" class="botao secundario">
-                    Cancelar
-                </button>
-
-                <button type="submit" id="botao-salvar" class="botao primario">
-                    Salvar regra
-                </button>
-            </div>
+            <div class="rodape-formulario"><button type="button" id="botao-cancelar" class="botao secundario">Cancelar</button><button type="submit" id="botao-salvar" class="botao primario">Salvar regra</button></div>
         </form>
     </dialog>
-
 </body>
 </html>

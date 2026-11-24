@@ -1,17 +1,35 @@
 
 import atexit
+import sys
 
 from flask import Flask, jsonify, render_template, request
 
 import config
 import main
+from mdns import ServicoMDNS
+
+# Permite importar o pacote de experimentos, que e irmao de Implementacao.
+if str(config.PASTA_GATEWAY) not in sys.path:
+    sys.path.insert(0, str(config.PASTA_GATEWAY))
+
+from experimentos.api import criar_blueprint
+from experimentos.servico import ServicoExperimentos
 
 
 # Cria a aplicacao web
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=str(config.PASTA_GATEWAY / "templates"),
+    static_folder=str(config.PASTA_GATEWAY / "static")
+)
 
 # Limita o tamanho das requisicoes JSON recebidas
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+
+# O servico de ensaios possui persistencia, thread e conexao Snap7 proprias.
+servico_experimentos = ServicoExperimentos()
+app.register_blueprint(criar_blueprint(servico_experimentos))
+servico_mdns = ServicoMDNS()
 
 
 # Padroniza as respostas da API
@@ -138,10 +156,23 @@ def ativar_regra(id_regra):
 @app.route("/api/servicos", methods=["GET"])
 def consultar_servicos():
     try:
-        return jsonify(main.obter_servicos())
+        servicos = main.obter_servicos()
+        servicos["mdns"] = servico_mdns.estado()
+        return jsonify(servicos)
 
     except Exception as erro:
         return tratar_erro(erro)
+
+
+def encerrar_aplicacao():
+    """Encerra primeiro a coleta e depois os servicos do gateway."""
+    try:
+        servico_mdns.parar()
+    finally:
+        try:
+            servico_experimentos.encerrar()
+        finally:
+            main.encerrar_gateway()
 
 
 # Inicializa os servicos e inicia a interface web
@@ -151,7 +182,15 @@ if __name__ == "__main__":
         main.iniciar_gateway()
 
         # Registra o encerramento dos servicos ao sair do Python
-        atexit.register(main.encerrar_gateway)
+        atexit.register(encerrar_aplicacao)
+
+        try:
+            url_mdns = servico_mdns.iniciar()
+            if url_mdns:
+                print(f"Interface anunciada por mDNS em {url_mdns}")
+        except Exception as erro:
+            # Uma falha de descoberta nao deve impedir o acesso normal por IP.
+            print(f"Aviso: mDNS indisponivel ({erro}). Use o IP da TV Box.")
 
         print(f"Interface web disponivel na porta {config.PORTA_WEB}")
 
@@ -166,4 +205,4 @@ if __name__ == "__main__":
 
     finally:
         # Garante a tentativa de encerramento ao sair do Flask
-        main.encerrar_gateway()
+        encerrar_aplicacao()

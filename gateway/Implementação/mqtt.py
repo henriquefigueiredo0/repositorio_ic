@@ -1,9 +1,11 @@
 
 import json
 import threading
+import time
 import paho.mqtt.client as mqtt
 
 import config
+from telemetria_gateway import registrar
 
 
 class ServicoMQTT:
@@ -43,6 +45,7 @@ class ServicoMQTT:
                 self.conectado = False
 
             print(f"Falha na conexao MQTT: {reason_code}")
+            registrar("mqtt_conexao_falha", protocolo="MQTT", erro=str(reason_code))
             return
 
         with self.lock:
@@ -53,6 +56,7 @@ class ServicoMQTT:
                 cliente.subscribe(topico, qos=1)
 
         print("MQTT conectado ao broker!")
+        registrar("mqtt_conectado", protocolo="MQTT", reconexao=True)
 
     # Executada automaticamente quando perde ou encerra a conexao
     def ao_desconectar(self, cliente, userdata, disconnect_flags, reason_code, properties):
@@ -60,9 +64,11 @@ class ServicoMQTT:
             self.conectado = False
 
         print(f"MQTT desconectado: {reason_code}")
+        registrar("mqtt_desconectado", protocolo="MQTT", motivo=str(reason_code))
 
     # Executada quando chega uma mensagem em um topico assinado
     def ao_receber(self, cliente, userdata, mensagem):
+        inicio_ns = time.perf_counter_ns()
         try:
             if mensagem.retain:
                 print(f"Mensagem MQTT retida ignorada: {mensagem.topic}")
@@ -83,14 +89,42 @@ class ServicoMQTT:
             if not isinstance(dados, dict):
                 raise ValueError("O JSON deve conter o objeto 'dados'.")
 
+            telemetria = pacote.get("telemetria") if isinstance(pacote.get("telemetria"), dict) else {}
+            sequencia_esp = pacote.get("sequencia")
+            boot_id = telemetria.get("boot_id")
+            correlacao = f"{pacote.get('dispositivo', '')}:{boot_id or ''}:{sequencia_esp}"
+            pacote["_gateway"] = {
+                "recebido_monotonic_ns": inicio_ns,
+                "correlacao": correlacao,
+            }
+            registrar(
+                "mensagem_recebida", protocolo="MQTT", origem=mensagem.topic,
+                sequencia_esp=sequencia_esp if isinstance(sequencia_esp, int) else None,
+                boot_id_esp=boot_id, correlacao=correlacao,
+                timestamp_monotonic_us_esp=telemetria.get("monotonic_us"),
+                timestamp_epoch_us_esp=telemetria.get("epoch_us"),
+                relogio_esp_sincronizado=telemetria.get("relogio_sincronizado") is True,
+                contadores_esp=telemetria.get("contadores"),
+                duracao_envio_anterior_us_esp=telemetria.get("duracao_envio_anterior_us"),
+                rssi_dbm_esp=telemetria.get("rssi_dbm"),
+                heap_livre_bytes_esp=telemetria.get("heap_livre_bytes"),
+                heap_minimo_bytes_esp=telemetria.get("heap_minimo_bytes"),
+                bytes_payload=len(mensagem.payload),
+            )
+            registrar(
+                "mqtt_decodificado", protocolo="MQTT", correlacao=correlacao,
+                duracao_ms=(time.perf_counter_ns() - inicio_ns) / 1e6,
+            )
             # Envia o pacote ao motor, que selecionara os parametros
             self.receber_dados(mensagem.topic, pacote)
 
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as erro:
             print(f"Mensagem MQTT invalida no topico {mensagem.topic}: {erro}")
+            registrar("mqtt_mensagem_falha", protocolo="MQTT", erro=str(erro))
 
         except Exception as erro:
             print(f"Erro ao processar MQTT no topico {mensagem.topic}: {erro}")
+            registrar("mqtt_processamento_falha", protocolo="MQTT", erro=str(erro))
 
     # Inicia a conexao MQTT sem bloquear o servidor web
     def iniciar(self):

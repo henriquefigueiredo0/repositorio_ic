@@ -1,1 +1,7 @@
 .DS_Store
+gateway/.venv/
+gateway/dados_ensaios/
+gateway/Implementação/__pycache__/
+gateway/experimentos/__pycache__/
+gateway/testes/__pycache__/
+*.pyc

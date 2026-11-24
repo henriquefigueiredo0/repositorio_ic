@@ -1,11 +1,13 @@
 
 import asyncio
+import json
 import threading
 import time
 
 from asyncua import Server, ua
 
 import config
+from telemetria_gateway import registrar
 
 
 # Relaciona os tipos definidos na interface aos tipos OPC UA
@@ -54,6 +56,7 @@ class HandlerOPCUA:
 
         # Registra escritas realizadas pelo proprio gateway
         self.escritas_locais = {}
+        self.telemetria_esp = {}
 
     # Registra uma escrita local antes de atualizar um no
     def registrar_escrita(self, identificador, valor):
@@ -75,6 +78,7 @@ class HandlerOPCUA:
 
     # Executada quando o valor de uma variavel e alterado
     def datachange_notification(self, node, valor, data):
+        inicio_ns = time.perf_counter_ns()
         identificador = str(node.nodeid)
         nome = self.nomes.get(identificador)
 
@@ -96,8 +100,57 @@ class HandlerOPCUA:
                 pendentes.pop(indice)
                 return
 
+        if nome == "esp32/telemetria":
+            try:
+                pacote = json.loads(valor)
+                if not isinstance(pacote, dict):
+                    raise ValueError("telemetria OPC UA não é objeto")
+                telemetria = pacote.get("telemetria")
+                if not isinstance(telemetria, dict):
+                    raise ValueError("objeto 'telemetria' ausente")
+                dados = dict(telemetria)
+                dados["dispositivo"] = pacote.get("dispositivo")
+                dados["sequencia"] = pacote.get("sequencia")
+                self.telemetria_esp = dados
+                correlacao = f"{dados.get('dispositivo', '')}:{dados.get('boot_id', '')}:{dados.get('sequencia')}"
+                registrar(
+                    "mensagem_recebida", protocolo="OPCUA", origem=nome,
+                    sequencia_esp=dados.get("sequencia") if isinstance(dados.get("sequencia"), int) else None,
+                    boot_id_esp=dados.get("boot_id"), correlacao=correlacao,
+                    timestamp_monotonic_us_esp=dados.get("monotonic_us"),
+                    timestamp_epoch_us_esp=dados.get("epoch_us"),
+                    relogio_esp_sincronizado=dados.get("relogio_sincronizado") is True,
+                    contadores_esp=dados.get("contadores"),
+                    duracao_envio_anterior_us_esp=dados.get("duracao_envio_anterior_us"),
+                    rssi_dbm_esp=dados.get("rssi_dbm"),
+                    heap_livre_bytes_esp=dados.get("heap_livre_bytes"),
+                    heap_minimo_bytes_esp=dados.get("heap_minimo_bytes"),
+                )
+            except Exception as erro:
+                registrar("opcua_telemetria_falha", protocolo="OPCUA", erro=str(erro))
+            return
+
+        if nome == "esp32/distancia":
+            dados = self.telemetria_esp
+            correlacao = f"{dados.get('dispositivo', '')}:{dados.get('boot_id', '')}:{dados.get('sequencia')}"
+            registrar(
+                "opcua_notificacao", protocolo="OPCUA", correlacao=correlacao,
+                duracao_callback_ms=(time.perf_counter_ns() - inicio_ns) / 1e6,
+            )
+
         # Alteracoes externas sao encaminhadas ao motor de regras
-        self.receber_dados(nome, valor)
+        meta = None
+        if nome == "esp32/distancia":
+            dados = self.telemetria_esp
+            meta = {
+                "correlacao": f"{dados.get('dispositivo', '')}:{dados.get('boot_id', '')}:{dados.get('sequencia')}",
+                "sequencia_esp": dados.get("sequencia"),
+            }
+        try:
+            self.receber_dados(nome, valor, meta)
+        except TypeError:
+            # Mantém compatibilidade com callbacks antigos de dois argumentos.
+            self.receber_dados(nome, valor)
 
 
 class ServicoOPCUA:
@@ -155,6 +208,11 @@ class ServicoOPCUA:
 
             nodeid = ua.NodeId(2, self.indice_namespace)
 
+        elif nome == "esp32/telemetria":
+            if tipo != "STRING":
+                raise ValueError("esp32/telemetria deve ser STRING.")
+            nodeid = ua.NodeId(3, self.indice_namespace)
+
         else:
             # Os demais nos possuem identificadores textuais
             nodeid = ua.NodeId(f"gateway:{nome}", self.indice_namespace)
@@ -197,6 +255,7 @@ class ServicoOPCUA:
 
             # Mantem o no usado pela ESP32
             await self.criar_no("esp32/distancia", "REAL")
+            await self.criar_no("esp32/telemetria", "STRING")
 
             # Cria as demais variaveis recuperadas das regras
             for nome, tipo in definicoes.items():
@@ -215,6 +274,7 @@ class ServicoOPCUA:
 
                 print("Servidor OPC UA iniciado!")
                 print("Endpoint:", config.ENDPOINT_OPCUA)
+                registrar("opcua_conectado", protocolo="OPCUA", componente="servidor")
 
                 # Mantem o servidor ativo ate o encerramento do gateway
                 while not self.evento_parada.is_set():
@@ -223,6 +283,7 @@ class ServicoOPCUA:
         except Exception as erro:
             self.erro_inicio = erro
             print("Erro no servidor OPC UA:", erro)
+            registrar("opcua_conexao_falha", protocolo="OPCUA", erro=str(erro))
 
         finally:
             self.rodando = False
@@ -232,6 +293,7 @@ class ServicoOPCUA:
             self.evento_inicio.set()
 
             print("Servidor OPC UA encerrado.")
+            registrar("opcua_desconectado", protocolo="OPCUA", componente="servidor")
 
     # Cria o loop asyncio em uma thread separada
     def executar_thread(self, definicoes):

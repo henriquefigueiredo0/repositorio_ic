@@ -79,11 +79,19 @@ async function carregarServicos() {
         atualizarIndicador("mqtt", servicos.mqtt);
         atualizarIndicador("opcua", servicos.opcua);
         atualizarIndicador("clp", servicos.clp_habilitado, servicos.clp_habilitado);
+        atualizarIndicador("mdns", servicos.mdns?.ativo, servicos.mdns?.habilitado);
+
+        if (servicos.mdns?.ativo && servicos.mdns.url) {
+            document.getElementById("status-mdns").textContent = servicos.mdns.url.replace("http://", "");
+        } else if (servicos.mdns?.erro) {
+            document.getElementById("status-mdns").title = servicos.mdns.erro;
+        }
 
     } catch {
         atualizarIndicador("mqtt", false);
         atualizarIndicador("opcua", false);
         atualizarIndicador("clp", false);
+        atualizarIndicador("mdns", false);
     }
 }
 

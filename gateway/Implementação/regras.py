@@ -14,6 +14,7 @@ import config
 from clp import ComunicacaoCLP
 from mqtt import ServicoMQTT
 from opcua import ServicoOPCUA
+from telemetria_gateway import registrar
 
 
 # Protocolos, direcoes e tipos aceitos pelo gateway
@@ -372,7 +373,7 @@ class MotorRegras:
     # Reune os nos OPC UA necessarios para as regras cadastradas
     def definicoes_opcua(self):
         # No antigo da ESP32 permanece disponivel
-        definicoes = {"esp32/distancia": "REAL"}
+        definicoes = {"esp32/distancia": "REAL", "esp32/telemetria": "STRING"}
 
         for regra in self.regras.values():
             if regra["protocolo"] != "OPCUA":
@@ -449,6 +450,8 @@ class MotorRegras:
         if nova["protocolo"] == "OPCUA" and nova["topico"] == "esp32/distancia":
             if nova["tipo"] != "REAL":
                 raise ValueError("O no esp32/distancia e reservado para REAL.")
+        if nova["protocolo"] == "OPCUA" and nova["topico"] == "esp32/telemetria":
+            raise ValueError("O no esp32/telemetria e reservado para instrumentacao da ESP32.")
 
         # Nos ja criados nao podem mudar de tipo durante a execucao
         if self.iniciado and nova["protocolo"] == "OPCUA":
@@ -553,37 +556,56 @@ class MotorRegras:
 
     # Recebe pacotes JSON do modulo MQTT
     def receber_mqtt(self, topico, pacote):
-        self.enfileirar(("MQTT", topico, pacote))
+        self.enfileirar(("MQTT", topico, pacote), pacote.get("_gateway", {}))
 
     # Recebe alteracoes de valores nos nos OPC UA
-    def receber_opcua(self, nome, valor):
-        self.enfileirar(("OPCUA", nome, valor))
+    def receber_opcua(self, nome, valor, meta=None):
+        self.enfileirar(("OPCUA", nome, valor), meta or {})
 
     # Registra o instante de chegada e coloca o evento na fila
-    def enfileirar(self, evento):
+    def enfileirar(self, evento, meta=None):
         try:
-            instante = time.monotonic()
-            self.fila.put_nowait((instante, evento))
+            instante_ns = time.perf_counter_ns()
+            self.fila.put_nowait((instante_ns, evento, meta or {}))
+            registrar(
+                "gateway_enfileirado", protocolo=evento[0], origem=evento[1],
+                correlacao=(meta or {}).get("correlacao"), tamanho_fila=self.fila.qsize(),
+            )
 
         except queue.Full:
             self.eventos_descartados += 1
             print("Fila cheia: uma atualizacao foi descartada.")
+            registrar(
+                "gateway_descartado", protocolo=evento[0], origem=evento[1],
+                correlacao=(meta or {}).get("correlacao"), motivo="fila cheia",
+            )
 
     # Processa os eventos recebidos por MQTT ou OPC UA
     def trabalhador(self):
         while not self.parada.is_set():
 
             try:
-                instante, evento = self.fila.get(timeout=0.2)
+                instante_ns, evento, meta = self.fila.get(timeout=0.2)
             except queue.Empty:
                 continue
 
             try:
+                inicio_processamento_ns = time.perf_counter_ns()
                 protocolo, origem, pacote = evento
+                fila_ms = (inicio_processamento_ns - instante_ns) / 1e6
+                registrar(
+                    "gateway_fila_saida", protocolo=protocolo, origem=origem,
+                    correlacao=meta.get("correlacao"), fila_ms=fila_ms,
+                    tamanho_fila=self.fila.qsize(),
+                )
 
                 # Descarta mensagens que ficaram tempo demais na fila
-                if time.monotonic() - instante > IDADE_MAXIMA_MENSAGEM:
+                if fila_ms / 1000 > IDADE_MAXIMA_MENSAGEM:
                     self.eventos_descartados += 1
+                    registrar(
+                        "gateway_descartado", protocolo=protocolo, origem=origem,
+                        correlacao=meta.get("correlacao"), motivo="mensagem expirada",
+                    )
                     continue
 
                 # Procura regras ativas que correspondem ao evento
@@ -637,7 +659,25 @@ class MotorRegras:
 
                         if config.HABILITAR_CLP:
                             # Escrita fisica na memoria do CLP
-                            self.clp.escrever(regra, valor)
+                            inicio_snap7_ns = time.perf_counter_ns()
+                            try:
+                                self.clp.escrever(regra, valor)
+                            except Exception as erro:
+                                registrar(
+                                    "snap7_escrita_fim", protocolo=protocolo,
+                                    correlacao=meta.get("correlacao"), regra_id=regra["id"],
+                                    duracao_ms=(time.perf_counter_ns() - inicio_snap7_ns) / 1e6,
+                                    sucesso=False, erro=str(erro),
+                                    observacao="Duração da chamada Snap7; não é o instante de processamento do CLP.",
+                                )
+                                raise
+                            registrar(
+                                "snap7_escrita_fim", protocolo=protocolo,
+                                correlacao=meta.get("correlacao"), regra_id=regra["id"],
+                                duracao_ms=(time.perf_counter_ns() - inicio_snap7_ns) / 1e6,
+                                sucesso=True,
+                                observacao="Duração da chamada Snap7; não é o instante de processamento do CLP.",
+                            )
                             self.atualizar_estado(regra["id"], "Encaminhado", valor)
 
                         else:
@@ -646,6 +686,17 @@ class MotorRegras:
 
                     except Exception as erro:
                         self.atualizar_estado(regra["id"], "Erro", erro=erro)
+                        registrar(
+                            "gateway_regra_falha", protocolo=protocolo,
+                            correlacao=meta.get("correlacao"), regra_id=regra["id"], erro=str(erro),
+                        )
+
+                registrar(
+                    "gateway_processado", protocolo=protocolo, origem=origem,
+                    correlacao=meta.get("correlacao"),
+                    duracao_ms=(time.perf_counter_ns() - inicio_processamento_ns) / 1e6,
+                    regras_correspondentes=len(regras),
+                )
 
             finally:
                 # Informa que o evento foi retirado da fila
