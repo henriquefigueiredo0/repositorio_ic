@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <PubSubClient.h>
 #include "open62541.h"
 #include "esp_timer.h"
@@ -12,13 +13,17 @@ enum Protocolos { MQTT, OPCUA };
 const Protocolos PROTOCOLO_CONFIGURADO = MQTT;
 
 // Só habilite após configurar e validar NTP também na TV Box.
-const bool HABILITAR_SNTP = false;
+const bool HABILITAR_SNTP = true;
 const char* servidorNtp = "pool.ntp.org";
 const char* ssid = "Henrique_IC";
 const char* senha = "henrique";
-const char* broker = "192.168.0.123";
+// A TV Box anuncia gateway-ic.local. O nome abaixo e consultado por mDNS,
+// evitando manter um endereco IP fixo no firmware.
+const char* nomeMdnsTvBox = "gateway-ic";
+const char* nomeMdnsEsp = "esp32-ic";
+const IPAddress ipFallbackTvBox(10, 235, 10, 251);
 const int porta_mqtt = 1883;
-const char* endpoint_opcua = "opc.tcp://192.168.0.123:4840/ic/";
+const int porta_opcua = 4840;
 const char* id_dispositivo = "esp32_01";
 const char* topico_distancia = "ic/esp/distancia";
 
@@ -26,6 +31,9 @@ WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
 UA_Client* clienteOPCUA = nullptr;
 bool opcuaConectado = false;
+bool mdnsIniciado = false;
+IPAddress ipTvBox;
+char endpointOPCUA[96] = "";
 UA_NodeId nodeIdDistancia = UA_NODEID_NUMERIC(2, 2);
 UA_NodeId nodeIdTelemetria = UA_NODEID_NUMERIC(2, 3);
 
@@ -58,10 +66,57 @@ void conectarWifi() {
     Serial.println(); Serial.print("IP da ESP32: "); Serial.println(WiFi.localIP());
 }
 
+bool iniciarMDNS() {
+    if (mdnsIniciado) return true;
+    if (!MDNS.begin(nomeMdnsEsp)) {
+        Serial.println("Falha ao iniciar mDNS na ESP32.");
+        return false;
+    }
+    mdnsIniciado = true;
+    Serial.printf("mDNS iniciado: %s.local\n", nomeMdnsEsp);
+    return true;
+}
+
+bool resolverTVBox() {
+    if (WiFi.status() != WL_CONNECTED) return false;
+
+    IPAddress encontrado;
+    if (iniciarMDNS()) {
+        Serial.printf("Procurando %s.local...\n", nomeMdnsTvBox);
+        encontrado = MDNS.queryHost(nomeMdnsTvBox, 3000);
+    }
+    if (encontrado[0] == 0 && encontrado[1] == 0 &&
+        encontrado[2] == 0 && encontrado[3] == 0) {
+        encontrado = ipFallbackTvBox;
+        Serial.printf(
+            "Nao foi possivel resolver %s.local; usando IP de seguranca %s.\n",
+            nomeMdnsTvBox, encontrado.toString().c_str()
+        );
+    }
+
+    ipTvBox = encontrado;
+    mqtt.setServer(ipTvBox, porta_mqtt);
+
+    String ipTexto = ipTvBox.toString();
+    int tamanho = snprintf(
+        endpointOPCUA, sizeof(endpointOPCUA),
+        "opc.tcp://%s:%d/ic/", ipTexto.c_str(), porta_opcua
+    );
+    if (tamanho < 0 || tamanho >= (int)sizeof(endpointOPCUA)) {
+        endpointOPCUA[0] = '\0';
+        Serial.println("Endereco OPC UA obtido por mDNS excedeu o limite interno.");
+        return false;
+    }
+
+    Serial.printf("TV Box encontrada: %s.local -> %s\n", nomeMdnsTvBox, ipTexto.c_str());
+    return true;
+}
+
 void conectarMQTT() {
     if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
     if (millis() - ultimaTentativaMQTT < intervaloReconexao) return;
     ultimaTentativaMQTT = millis();
+    if (!resolverTVBox()) return;
     if (mqtt.connect(id_dispositivo)) {
         if (protocoloJaConectou) reconexoesProtocolo++;
         protocoloJaConectou = true; Serial.println("MQTT conectado!");
@@ -125,9 +180,10 @@ void desconectarOPCUA() {
 void conectarOPCUA() {
     if (WiFi.status() != WL_CONNECTED) return;
     ultimaTentativaOPCUA = millis(); desconectarOPCUA();
+    if (!resolverTVBox()) return;
     clienteOPCUA = UA_Client_new();
     if (clienteOPCUA == nullptr) { Serial.println("Erro ao criar cliente OPC UA."); return; }
-    UA_StatusCode status = UA_Client_connect(clienteOPCUA, endpoint_opcua);
+    UA_StatusCode status = UA_Client_connect(clienteOPCUA, endpointOPCUA);
     if (status == UA_STATUSCODE_GOOD) {
         opcuaConectado = true;
         if (protocoloJaConectou) reconexoesProtocolo++;
@@ -164,9 +220,10 @@ void enviarOPCUA(float distancia) {
 void setup() {
     Serial.begin(115200); pinMode(trigPin, OUTPUT); pinMode(echoPin, INPUT);
     bootId = esp_random(); motivoReset = (uint32_t)esp_reset_reason(); conectarWifi();
+    iniciarMDNS();
     if (HABILITAR_SNTP) configTime(0, 0, servidorNtp);
     if (PROTOCOLO_CONFIGURADO == MQTT) {
-        mqtt.setServer(broker, porta_mqtt); mqtt.setBufferSize(1400);
+        mqtt.setBufferSize(1400);
         ultimaTentativaMQTT = millis() - intervaloReconexao;
         Serial.println("Protocolo configurado: MQTT");
     } else {

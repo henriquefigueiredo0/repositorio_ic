@@ -62,7 +62,10 @@ class ServicoMDNS:
 
     @classmethod
     def url(cls):
-        return f"http://{cls._nome_host()}.local:{config.PORTA_WEB}"
+        endereco = f"http://{cls._nome_host()}.local"
+        if config.PORTA_WEB_PUBLICA != 80:
+            endereco += f":{config.PORTA_WEB_PUBLICA}"
+        return endereco
 
     def iniciar(self):
         with self.lock:
@@ -82,7 +85,9 @@ class ServicoMDNS:
             informacao = self.service_info_factory(
                 TIPO_SERVICO,
                 nome_instancia,
-                port=config.PORTA_WEB,
+                # Anuncia a porta vista pelo navegador, nao a porta interna
+                # utilizada entre o Nginx e o Flask.
+                port=config.PORTA_WEB_PUBLICA,
                 properties={
                     "path": "/",
                     "description": "Gateway industrial e ensaios EESC-USP",

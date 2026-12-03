@@ -14,9 +14,14 @@ class TestFirmwareESP32(unittest.TestCase):
         self.assertIn("reconexoesProtocolo", self.codigo)
         self.assertIn("boot_id", self.codigo)
 
-    def test_relogio_parede_desabilitado_por_padrao(self):
-        self.assertIn("const bool HABILITAR_SNTP = false", self.codigo)
+    def test_relogio_parede_habilitado_para_sincronizacao(self):
+        self.assertIn("const bool HABILITAR_SNTP = true", self.codigo)
         self.assertIn("relogio_sincronizado", self.codigo)
+
+    def test_mdns_com_ip_de_seguranca(self):
+        self.assertIn("#include <ESPmDNS.h>", self.codigo)
+        self.assertIn('MDNS.queryHost(nomeMdnsTvBox', self.codigo)
+        self.assertIn("IPAddress ipFallbackTvBox(10, 235, 10, 251)", self.codigo)
 
     def test_formato_anterior_preservado(self):
         self.assertIn('\\"dados\\":{\\"distancia\\"', self.codigo)

@@ -29,9 +29,11 @@ ENDPOINT_OPCUA = f"opc.tcp://{HOST_OPCUA}:{PORTA_OPCUA}/ic/"
 NAMESPACE_OPCUA = "urn:gateway"
 
 
-# Servidor web acessivel pela rede
+# O Flask permanece em uma porta interna sem privilegios. O Nginx recebe na
+# porta HTTP padrao e encaminha as requisicoes para esta porta.
 HOST_WEB = "0.0.0.0"
-PORTA_WEB = 5001
+PORTA_WEB = int(os.environ.get("GATEWAY_PORTA_WEB_INTERNA", "5001"))
+PORTA_WEB_PUBLICA = int(os.environ.get("GATEWAY_PORTA_WEB_PUBLICA", "80"))
 
 # Descoberta da interface web na rede local por mDNS/DNS-SD.
 HABILITAR_MDNS = os.environ.get("GATEWAY_MDNS", "1") != "0"

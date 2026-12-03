@@ -28,12 +28,12 @@ class TestMDNS(unittest.TestCase):
             zeroconf_factory=lambda: instancia,
         )
 
-        self.assertEqual(servico.iniciar(), "http://gateway-ic.local:5001")
+        self.assertEqual(servico.iniciar(), "http://gateway-ic.local")
         self.assertEqual(len(instancia.registrados), 1)
         informacao = instancia.registrados[0]
         self.assertEqual(informacao.type, TIPO_SERVICO)
         self.assertEqual(informacao.server, "gateway-ic.local.")
-        self.assertEqual(informacao.port, 5001)
+        self.assertEqual(informacao.port, 80)
         self.assertEqual(informacao.parsed_addresses(), ["192.168.10.20"])
         self.assertTrue(servico.estado()["ativo"])
 
