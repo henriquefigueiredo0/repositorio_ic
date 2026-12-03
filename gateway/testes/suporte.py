@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 PASTA_GATEWAY = Path(__file__).resolve().parents[1]
-PASTA_IMPLEMENTACAO = PASTA_GATEWAY / "Implementação"
+PASTA_IMPLEMENTACAO = PASTA_GATEWAY / "implementacao"
 if str(PASTA_IMPLEMENTACAO) not in sys.path:
     sys.path.insert(0, str(PASTA_IMPLEMENTACAO))
 if str(PASTA_GATEWAY) not in sys.path:

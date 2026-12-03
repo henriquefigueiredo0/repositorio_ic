@@ -8,7 +8,7 @@ O gateway possui três pastas irmãs na raiz:
 
 ```text
 gateway/
-├── Implementação/  # códigos originais do gateway e integração Flask
+├── implementacao/  # códigos originais do gateway e integração Flask
 ├── experimentos/   # aquisição, persistência, métricas e exportação
 └── testes/          # testes simulados e de regressão
 ```
@@ -16,7 +16,7 @@ gateway/
 Inicie o sistema a partir da pasta `gateway`:
 
 ```bash
-.venv/bin/python "Implementação/app.py"
+.venv/bin/python implementacao/app.py
 ```
 
 O Flask fica internamente na porta 5001. O Nginx recebe as conexões na porta
