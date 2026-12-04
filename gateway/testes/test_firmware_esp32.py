@@ -32,6 +32,19 @@ class TestFirmwareESP32(unittest.TestCase):
         self.assertIn("nodeIdTelemetria = UA_NODEID_NUMERIC(2, 3)", self.codigo)
         self.assertIn("duracao_envio_anterior_us", self.codigo)
 
+    def test_conversao_distancia_para_nivel_calibrada(self):
+        self.assertIn("const float inclinacaoNivel = -10.0f", self.codigo)
+        self.assertIn("const float interceptoNivel = 380.0f", self.codigo)
+        self.assertIn("converterDistanciaParaNivel(distancia)", self.codigo)
+        for distancia, nivel in ((36.0, 20.0), (33.0, 50.0), (30.0, 80.0)):
+            calculado = -10.0 * distancia + 380.0
+            self.assertAlmostEqual(calculado, nivel)
+
+    def test_publica_nivel_sem_quebrar_contrato_existente(self):
+        self.assertIn("enviarMQTT(nivel)", self.codigo)
+        self.assertIn("enviarOPCUA(nivel)", self.codigo)
+        self.assertIn('\\"dados\\":{\\"distancia\\"', self.codigo)
+
 
 if __name__ == "__main__":
     unittest.main()

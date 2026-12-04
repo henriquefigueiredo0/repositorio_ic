@@ -39,6 +39,11 @@ UA_NodeId nodeIdTelemetria = UA_NODEID_NUMERIC(2, 3);
 
 const int trigPin = 5;
 const int echoPin = 18;
+// Calibração linear feita na posição de montagem atual do ultrassônico:
+// distância 36 cm -> nível 20 cm; 33 cm -> 50 cm; 30 cm -> 80 cm.
+// A equação deve ser revalidada se a posição física do sensor for alterada.
+const float inclinacaoNivel = -10.0f;
+const float interceptoNivel = 380.0f;
 unsigned long ultimaTentativaWiFi = 0, ultimaTentativaMQTT = 0;
 unsigned long ultimaTentativaOPCUA = 0, ultimaMedicao = 0;
 const unsigned long intervaloReconexao = 2000, intervaloMedicao = 300;
@@ -130,13 +135,19 @@ float medirDistancia() {
     return duracao == 0 ? -1 : duracao * 0.0343f / 2.0f;
 }
 
-int montarTelemetria(char* destino, size_t capacidade, float distancia, bool incluirDados) {
+float converterDistanciaParaNivel(float distanciaCm) {
+    return inclinacaoNivel * distanciaCm + interceptoNivel;
+}
+
+int montarTelemetria(char* destino, size_t capacidade, float nivelCm, bool incluirDados) {
     uint64_t monotonicUs = agoraMonotonicUs(), epochUs = agoraEpochUs();
     const char* sincronizado = relogioSincronizado() ? "true" : "false";
     const char* protocolo = PROTOCOLO_CONFIGURADO == MQTT ? "MQTT" : "OPCUA";
     char dados[96] = "";
+    // O nome "distancia" é mantido no JSON para preservar as regras já cadastradas
+    // no gateway; a partir desta calibração, o valor publicado é o nível em cm.
     if (incluirDados) snprintf(dados, sizeof(dados),
-        ",\"dados\":{\"distancia\":{\"tipo\":\"REAL\",\"valor\":%.2f}}", distancia);
+        ",\"dados\":{\"distancia\":{\"tipo\":\"REAL\",\"valor\":%.2f}}", nivelCm);
     return snprintf(destino, capacidade,
         "{\"dispositivo\":\"%s\",\"sequencia\":%" PRIu64 ",\"timestamp_ms\":%lu%s,"
         "\"telemetria\":{\"versao\":1,\"protocolo\":\"%s\",\"boot_id\":\"%08" PRIx32 "\","
@@ -154,11 +165,11 @@ int montarTelemetria(char* destino, size_t capacidade, float distancia, bool inc
         reconexoesWiFi, reconexoesProtocolo, desconexoesWiFi, desconexoesProtocolo);
 }
 
-void enviarMQTT(float distancia) {
+void enviarMQTT(float nivelCm) {
     if (!mqtt.connected()) return;
     enviosTentados++;
     char mensagem[1200];
-    int tamanho = montarTelemetria(mensagem, sizeof(mensagem), distancia, true);
+    int tamanho = montarTelemetria(mensagem, sizeof(mensagem), nivelCm, true);
     if (tamanho < 0 || tamanho >= (int)sizeof(mensagem)) {
         enviosFalhaLocal++; Serial.println("Erro ao montar JSON de telemetria."); return;
     }
@@ -191,11 +202,11 @@ void conectarOPCUA() {
     } else { Serial.printf("Erro OPC UA: 0x%08lX\n", (unsigned long)status); desconectarOPCUA(); }
 }
 
-void enviarOPCUA(float distancia) {
+void enviarOPCUA(float nivelCm) {
     if (!opcuaConectado || clienteOPCUA == nullptr) return;
     enviosTentados++;
     char telemetria[1050];
-    int tamanho = montarTelemetria(telemetria, sizeof(telemetria), distancia, false);
+    int tamanho = montarTelemetria(telemetria, sizeof(telemetria), nivelCm, false);
     if (tamanho < 0 || tamanho >= (int)sizeof(telemetria)) {
         enviosFalhaLocal++; Serial.println("Erro ao montar telemetria OPC UA."); return;
     }
@@ -203,12 +214,12 @@ void enviarOPCUA(float distancia) {
     UA_String texto = UA_STRING(telemetria);
     UA_StatusCode st = UA_Client_writeValueAttribute_scalar(
         clienteOPCUA, nodeIdTelemetria, &texto, &UA_TYPES[UA_TYPES_STRING]);
-    UA_Double valor = (UA_Double)distancia;
+    UA_Double valor = (UA_Double)nivelCm;
     UA_StatusCode sd = UA_Client_writeValueAttribute_scalar(
         clienteOPCUA, nodeIdDistancia, &valor, &UA_TYPES[UA_TYPES_DOUBLE]);
     duracaoEnvioAnteriorUs = agoraMonotonicUs() - inicioUs;
     if (st == UA_STATUSCODE_GOOD && sd == UA_STATUSCODE_GOOD) {
-        enviosSucessoLocal++; Serial.printf("Distância OPC UA: %.2f cm\n", distancia);
+        enviosSucessoLocal++; Serial.printf("Nível OPC UA: %.2f cm\n", nivelCm);
     } else {
         enviosFalhaLocal++;
         Serial.printf("Erro OPC UA (telemetria=0x%08lX, distância=0x%08lX)\n",
@@ -254,8 +265,10 @@ void loop() {
     if (millis() - ultimaMedicao >= intervaloMedicao) {
         ultimaMedicao = millis(); float distancia = medirDistancia();
         if (distancia >= 0) {
-            sequencia++; Serial.printf("Distância: %.2f cm\n", distancia);
-            if (PROTOCOLO_CONFIGURADO == MQTT) enviarMQTT(distancia); else enviarOPCUA(distancia);
+            float nivel = converterDistanciaParaNivel(distancia);
+            sequencia++;
+            Serial.printf("Distância bruta: %.2f cm | Nível calculado: %.2f cm\n", distancia, nivel);
+            if (PROTOCOLO_CONFIGURADO == MQTT) enviarMQTT(nivel); else enviarOPCUA(nivel);
         } else { falhasSensor++; Serial.println("Erro na medição."); }
     }
     delay(1);
