@@ -12,8 +12,12 @@ from telemetria_gateway import registrar
 
 # Relaciona os tipos definidos na interface aos tipos OPC UA
 TIPOS_OPCUA = {
+    "BYTE": ua.VariantType.Byte,
+    "WORD": ua.VariantType.UInt16,
+    "DWORD": ua.VariantType.UInt32,
     "REAL": ua.VariantType.Double,
     "INT": ua.VariantType.Int16,
+    "DINT": ua.VariantType.Int32,
     "BOOL": ua.VariantType.Boolean,
     "STRING": ua.VariantType.String
 }
@@ -27,9 +31,12 @@ def criar_valor_opcua(tipo, valor):
     if tipo == "REAL":
         valor = float(valor)
 
-    elif tipo == "INT":
-        if type(valor) is not int or not -32768 <= valor <= 32767:
-            raise ValueError("INT deve estar entre -32768 e 32767.")
+    elif tipo in {"BYTE", "WORD", "DWORD", "INT", "DINT"}:
+        limites = {"BYTE": (0, 255), "WORD": (0, 65535), "DWORD": (0, 4294967295),
+                   "INT": (-32768, 32767), "DINT": (-2147483648, 2147483647)}
+        minimo, maximo = limites[tipo]
+        if type(valor) is not int or not minimo <= valor <= maximo:
+            raise ValueError(f"{tipo} deve estar entre {minimo} e {maximo}.")
 
     elif tipo == "BOOL":
         if not isinstance(valor, bool):
@@ -191,7 +198,11 @@ class ServicoOPCUA:
         # Define o valor inicial conforme o tipo selecionado
         valores_iniciais = {
             "REAL": 0.0,
+            "BYTE": 0,
+            "WORD": 0,
+            "DWORD": 0,
             "INT": 0,
+            "DINT": 0,
             "BOOL": False,
             "STRING": ""
         }

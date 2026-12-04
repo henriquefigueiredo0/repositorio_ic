@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gateway Industrial</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='experimentos.css') }}">
-    <script src="{{ url_for('static', filename='script.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='graficos.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='ensaios.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='resultados.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='navegacao.js') }}" defer></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261204b') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='experimentos.css', v='20261204b') }}">
+    <script src="{{ url_for('static', filename='script.js', v='20261204b') }}" defer></script>
+    <script src="{{ url_for('static', filename='graficos.js', v='20261204b') }}" defer></script>
+    <script src="{{ url_for('static', filename='ensaios.js', v='20261204b') }}" defer></script>
+    <script src="{{ url_for('static', filename='resultados.js', v='20261204b') }}" defer></script>
+    <script src="{{ url_for('static', filename='navegacao.js', v='20261204b') }}" defer></script>
 </head>
 <body>
     <main class="container">
@@ -140,9 +140,9 @@
                 <div class="campo"><label for="porta">Porta</label><input type="number" id="porta" min="1" max="65535" required></div>
                 <div class="campo"><label for="topico" id="rotulo-topico">Tópico MQTT</label><input type="text" id="topico" maxlength="200" required></div>
                 <div class="campo"><label for="parametro">Parâmetro</label><input type="text" id="parametro" maxlength="80" placeholder="Ex.: distancia" required></div>
-                <div class="campo"><label for="tipo">Tipo do dado</label><select id="tipo" required><option value="REAL">REAL</option><option value="INT">INT</option><option value="BOOL">BOOL</option><option value="STRING">STRING</option></select></div>
+                <div class="campo"><label for="tipo">Tipo do dado</label><select id="tipo" required><option value="REAL">REAL</option><option value="INT">INT</option><option value="WORD">WORD</option><option value="DINT">DINT</option><option value="DWORD">DWORD</option><option value="BYTE">BYTE</option><option value="BOOL">BOOL</option><option value="STRING">STRING</option></select></div>
                 <div class="campo"><label for="ip-clp">IP do CLP</label><input type="text" id="ip-clp" placeholder="192.168.0.1" required></div>
-                <div class="campo"><label for="memoria">Posição de memória</label><input type="text" id="memoria" placeholder="MD10" required></div>
+                <div class="campo"><label for="memoria">Posição de memória</label><input type="text" id="memoria" placeholder="MD10, IW64 ou DB1.DBW0" required></div>
                 <div class="campo" id="campo-tamanho-string"><label for="tamanho-string">Tamanho da STRING</label><input type="number" id="tamanho-string" min="1" max="254" value="32"></div>
                 <div class="campo" id="campo-intervalo"><label for="intervalo-ms">Intervalo de leitura (ms)</label><input type="number" id="intervalo-ms" min="50" max="60000" value="200"></div>
             </div>

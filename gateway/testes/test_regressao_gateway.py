@@ -19,6 +19,17 @@ class TestRegressaoGateway(unittest.TestCase):
         self.assertIn("Ensaios", pagina)
         self.assertIn("Resultados", pagina)
         self.assertIn("Marcar evento", pagina)
+        self.assertIn("script.js?v=20261204b", pagina)
+        for tipo in ("BYTE", "WORD", "DWORD", "INT", "DINT", "REAL", "BOOL", "STRING"):
+            self.assertIn(f'<option value="{tipo}">{tipo}</option>', pagina)
+
+    def test_interface_de_ensaios_oferece_word_e_areas_s7(self):
+        resposta = self.cliente.get("/static/ensaios.js")
+        self.assertEqual(resposta.status_code, 200)
+        javascript = resposta.get_data(as_text=True)
+        self.assertIn("<option>WORD</option>", javascript)
+        for area in ("DB", "M", "I", "Q"):
+            self.assertIn(f"<option>{area}</option>", javascript)
 
     @patch.object(modulo_app.main, "listar_regras", return_value=[])
     def test_contrato_da_listagem_de_regras(self, _listar):

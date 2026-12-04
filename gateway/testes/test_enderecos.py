@@ -16,6 +16,16 @@ class TestEnderecos(unittest.TestCase):
         self.assertTrue(decodificar(bytes([0b00001000]), definicao))
         self.assertEqual(tamanho_tipo("LREAL"), 8)
 
+    def test_decodifica_word_sem_sinal(self):
+        definicao = {"tipo": "WORD", "escala": 1.0, "offset": 0.0, "bit": None}
+        self.assertEqual(tamanho_tipo("WORD"), 2)
+        self.assertEqual(decodificar(bytes([0xFF, 0xFF]), definicao), 65535)
+
+    def test_int_e_word_preservam_sinalidades_distintas(self):
+        base = {"escala": 1.0, "offset": 0.0, "bit": None}
+        self.assertEqual(decodificar(bytes([0xFF, 0xFF]), {**base, "tipo": "INT"}), -1)
+        self.assertEqual(decodificar(bytes([0xFF, 0xFF]), {**base, "tipo": "WORD"}), 65535)
+
     def test_configuracao_incompleta_nao_inventa_endereco(self):
         config = normalizar_configuracao({}, exigir_completa=False)
         self.assertEqual(config["ip_clp"], "")

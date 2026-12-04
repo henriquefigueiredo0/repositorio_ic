@@ -18,7 +18,7 @@ from telemetria_gateway import registrar
 
 
 # Protocolos, direcoes e tipos aceitos pelo gateway
-TIPOS = {"REAL", "INT", "BOOL", "STRING"}
+TIPOS = {"BYTE", "WORD", "DWORD", "INT", "DINT", "REAL", "BOOL", "STRING"}
 PROTOCOLOS = {"MQTT", "OPCUA"}
 DIRECOES = {"SERVIDOR_PARA_CLP", "CLP_PARA_SERVIDOR"}
 
@@ -47,6 +47,18 @@ def conferir_valor(tipo, valor, tamanho_string=32):
         # INT Siemens utiliza 16 bits com sinal
         return type(valor) is int and -32768 <= valor <= 32767
 
+    if tipo == "BYTE":
+        return type(valor) is int and 0 <= valor <= 255
+
+    if tipo == "WORD":
+        return type(valor) is int and 0 <= valor <= 65535
+
+    if tipo == "DINT":
+        return type(valor) is int and -2147483648 <= valor <= 2147483647
+
+    if tipo == "DWORD":
+        return type(valor) is int and 0 <= valor <= 4294967295
+
     if tipo == "REAL":
         # REAL Siemens utiliza ponto flutuante de 32 bits
         if type(valor) not in (int, float) or not math.isfinite(valor):
@@ -74,36 +86,38 @@ def conferir_valor(tipo, valor, tamanho_string=32):
 # Interpreta um endereco de memoria e determina os bytes utilizados
 def endereco_memoria(endereco, tipo, direcao, tamanho_string):
     endereco = endereco.upper().strip()
-    leitura = direcao == "CLP_PARA_SERVIDOR"
+    tamanhos = {"BYTE": 1, "WORD": 2, "INT": 2, "DWORD": 4,
+                "DINT": 4, "REAL": 4, "STRING": tamanho_string + 2}
+    dados = None
 
-    # BOOL ocupa apenas um bit de um byte
     if tipo == "BOOL":
-        prefixo = "[MQ]" if leitura else "M"
-        resultado = re.fullmatch(rf"({prefixo})(\d+)\.([0-7])", endereco)
-
+        resultado = re.fullmatch(r"([MIQ])(\d+)\.([0-7])", endereco)
+        resultado_db = re.fullmatch(r"DB(\d+)\.DBX(\d+)\.([0-7])", endereco)
         if resultado:
             area, byte, bit = resultado.groups()
-            return area, int(byte), 1, int(bit)
-
+            dados = (area, int(byte), 1, int(bit))
+        elif resultado_db:
+            db, byte, bit = resultado_db.groups()
+            dados = (f"DB{int(db)}", int(byte), 1, int(bit))
     else:
-        # REAL, INT e STRING ocupam varios bytes
-        prefixos = {"REAL": "MD", "INT": "MW", "STRING": "MB"}
-
-        if tipo not in prefixos:
+        prefixos = {"BYTE": "B", "STRING": "B", "WORD": "W", "INT": "W",
+                    "DWORD": "D", "DINT": "D", "REAL": "D"}
+        sufixo = prefixos.get(tipo)
+        if sufixo is None:
             raise ValueError(f"Tipo de dado invalido: {tipo}")
-
-        resultado = re.fullmatch(rf"{prefixos[tipo]}(\d+)", endereco)
-
+        resultado = re.fullmatch(rf"([MIQ]){sufixo}(\d+)", endereco)
+        resultado_db = re.fullmatch(rf"DB(\d+)\.DB{sufixo}(\d+)", endereco)
         if resultado:
-            byte = int(resultado.group(1))
+            area, byte = resultado.groups()
+            dados = (area, int(byte), tamanhos[tipo], None)
+        elif resultado_db:
+            db, byte = resultado_db.groups()
+            dados = (f"DB{int(db)}", int(byte), tamanhos[tipo], None)
 
-            tamanhos = {
-                "REAL": 4,
-                "INT": 2,
-                "STRING": tamanho_string + 2
-            }
-
-            return "M", byte, tamanhos[tipo], None
+    if dados:
+        if direcao == "SERVIDOR_PARA_CLP" and dados[0] != "M":
+            raise ValueError("A escrita de regras e permitida apenas na memoria M.")
+        return dados
 
     raise ValueError(f"Endereco {endereco!r} incompativel com {tipo} e {direcao}.")
 
@@ -179,9 +193,6 @@ def validar_regra(entrada):
 
     if byte > 65535 or byte + tamanho > 65536:
         raise ValueError("Endereco fora do limite permitido.")
-
-    if area == "Q" and tipo != "BOOL":
-        raise ValueError("A leitura de saidas Q aceita apenas BOOL nesta versao.")
 
     # O estado de ativacao deve ser um booleano verdadeiro
     ativo = entrada.get("ativo", False)

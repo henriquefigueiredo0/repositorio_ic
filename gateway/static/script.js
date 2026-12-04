@@ -252,7 +252,11 @@ function atualizarCampos() {
     document.getElementById("rotulo-topico").textContent = opcua ? "Identificador do nó OPC UA" : "Tópico MQTT";
 
     campoTopico.placeholder = opcua ? "Ex.: esp32/distancia" : "Ex.: ic/esp/distancia";
-    campoMemoria.placeholder = tipo === "BOOL" ? (lendoClp ? "M20.0 ou Q0.3" : "M20.0") : { REAL: "MD10", INT: "MW20", STRING: "MB30" }[tipo];
+    const exemplos = { REAL: "MD10 ou DB1.DBD0", INT: "IW64 ou MW20", WORD: "IW64 ou MW6",
+        DINT: "MD10 ou DB1.DBD0", DWORD: "MD10 ou DB1.DBD0", BYTE: "IB0 ou MB0", STRING: "MB30" };
+    campoMemoria.placeholder = tipo === "BOOL"
+        ? (lendoClp ? "I0.0, M20.0, Q0.3 ou DB1.DBX0.0" : "M20.0")
+        : exemplos[tipo];
 
     // As portas correspondem aos servicos permanentes do gateway
     campoPorta.value = opcua ? 4840 : 1883;
@@ -262,9 +266,13 @@ function atualizarCampos() {
     document.getElementById("campo-tamanho-string").classList.toggle("oculto", tipo !== "STRING");
     document.getElementById("campo-intervalo").classList.toggle("oculto", !lendoClp);
 
-    document.getElementById("ajuda-regra").textContent = opcua
+    const ajudaProtocolo = opcua
         ? "Informe o nome lógico do nó OPC UA. Os nós serão criados no servidor do gateway."
         : "Informe o tópico MQTT exato. O parâmetro identifica um campo dentro do objeto 'dados' do JSON.";
+    const ajudaMemoria = lendoClp
+        ? " Leitura aceita I, Q, M e DB. Exemplos: IW64, MW6, MD12, I0.0 e DB1.DBW0."
+        : " Por segurança, regras que escrevem no CLP continuam limitadas à memória M.";
+    document.getElementById("ajuda-regra").textContent = ajudaProtocolo + ajudaMemoria;
 }
 
 

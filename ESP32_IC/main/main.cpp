@@ -15,8 +15,8 @@ const Protocolos PROTOCOLO_CONFIGURADO = MQTT;
 // Só habilite após configurar e validar NTP também na TV Box.
 const bool HABILITAR_SNTP = true;
 const char* servidorNtp = "pool.ntp.org";
-const char* ssid = "Henrique_IC";
-const char* senha = "henrique";
+const char* ssid = "LabMicros";
+const char* senha = "seluspeesc@";
 // A TV Box anuncia gateway-ic.local. O nome abaixo e consultado por mDNS,
 // evitando manter um endereco IP fixo no firmware.
 const char* nomeMdnsTvBox = "gateway-ic";

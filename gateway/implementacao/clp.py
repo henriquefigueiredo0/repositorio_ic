@@ -63,38 +63,39 @@ class ComunicacaoCLP:
     def interpretar_endereco(self, memoria, tipo, direcao):
         memoria = memoria.strip().upper()
         tipo = tipo.upper()
+        db = 0
 
-        # BOOL ocupa um unico bit dentro de um byte
         if tipo == "BOOL":
-            resultado = re.fullmatch(r"([MQ])(\d+)\.([0-7])", memoria)
-
-            if resultado is None:
+            resultado = re.fullmatch(r"([MIQ])(\d+)\.([0-7])", memoria)
+            resultado_db = re.fullmatch(r"DB(\d+)\.DBX(\d+)\.([0-7])", memoria)
+            if resultado:
+                area, byte, bit = resultado.groups()
+            elif resultado_db:
+                db, byte, bit = resultado_db.groups()
+                area = "DB"
+            else:
                 raise ValueError(f"Endereco BOOL invalido: {memoria}")
+            dados = (area, int(db), int(byte), int(bit))
+        else:
+            prefixos = {"BYTE": "B", "STRING": "B", "WORD": "W", "INT": "W",
+                        "DWORD": "D", "DINT": "D", "REAL": "D"}
+            sufixo = prefixos.get(tipo)
+            if sufixo is None:
+                raise ValueError(f"Tipo de dado invalido: {tipo}")
+            resultado = re.fullmatch(rf"([MIQ]){sufixo}(\d+)", memoria)
+            resultado_db = re.fullmatch(rf"DB(\d+)\.DB{sufixo}(\d+)", memoria)
+            if resultado:
+                area, byte = resultado.groups()
+            elif resultado_db:
+                db, byte = resultado_db.groups()
+                area = "DB"
+            else:
+                raise ValueError(f"Endereco invalido para {tipo}: {memoria}")
+            dados = (area, int(db), int(byte), None)
 
-            area, byte, bit = resultado.groups()
-
-            # Nunca permitimos escrever diretamente nas saidas
-            if area == "Q" and direcao != "CLP_PARA_SERVIDOR":
-                raise ValueError("A escrita em saidas Q nao e permitida.")
-
-            return area, int(byte), int(bit)
-
-        # Os demais tipos usam enderecos que iniciam em M
-        prefixos = {
-            "REAL": "MD",
-            "INT": "MW",
-            "STRING": "MB"
-        }
-
-        if tipo not in prefixos:
-            raise ValueError(f"Tipo de dado invalido: {tipo}")
-
-        resultado = re.fullmatch(rf"{prefixos[tipo]}(\d+)", memoria)
-
-        if resultado is None:
-            raise ValueError(f"Endereco invalido para {tipo}: {memoria}")
-
-        return "M", int(resultado.group(1)), None
+        if direcao == "SERVIDOR_PARA_CLP" and dados[0] != "M":
+            raise ValueError("A escrita e permitida apenas na memoria M.")
+        return dados
 
     # Seleciona a area de memoria utilizada pelo Snap7
     def obter_area(self, area):
@@ -103,6 +104,12 @@ class ComunicacaoCLP:
 
         if area == "Q":
             return Areas.PA
+
+        if area == "I":
+            return Areas.PE
+
+        if area == "DB":
+            return Areas.DB
 
         raise ValueError(f"Area de memoria nao suportada: {area}")
 
@@ -115,12 +122,15 @@ class ComunicacaoCLP:
             # REAL Siemens utiliza IEEE 754 de 32 bits
             return bytearray(struct.pack(">f", float(valor)))
 
-        if tipo == "INT":
-            if type(valor) is not int or not -32768 <= valor <= 32767:
-                raise ValueError("INT deve estar entre -32768 e 32767.")
-
-            # INT Siemens utiliza 16 bits com sinal
-            return bytearray(struct.pack(">h", valor))
+        formatos = {"BYTE": (">B", 0, 255), "WORD": (">H", 0, 65535),
+                    "INT": (">h", -32768, 32767),
+                    "DWORD": (">I", 0, 4294967295),
+                    "DINT": (">i", -2147483648, 2147483647)}
+        if tipo in formatos:
+            formato, minimo, maximo = formatos[tipo]
+            if type(valor) is not int or not minimo <= valor <= maximo:
+                raise ValueError(f"{tipo} deve estar entre {minimo} e {maximo}.")
+            return bytearray(struct.pack(formato, valor))
 
         if tipo == "STRING":
             if not isinstance(valor, str):
@@ -154,8 +164,10 @@ class ComunicacaoCLP:
         if tipo == "REAL":
             return struct.unpack(">f", dados)[0]
 
-        if tipo == "INT":
-            return struct.unpack(">h", dados)[0]
+        formatos = {"BYTE": ">B", "WORD": ">H", "INT": ">h",
+                    "DWORD": ">I", "DINT": ">i"}
+        if tipo in formatos:
+            return struct.unpack(formatos[tipo], dados)[0]
 
         if tipo == "STRING":
             # O cabecalho informa quantos caracteres sao validos
@@ -185,7 +197,7 @@ class ComunicacaoCLP:
         if regra["direcao"] != "SERVIDOR_PARA_CLP":
             raise ValueError("A regra nao permite escrita no CLP.")
 
-        area, byte, bit = self.interpretar_endereco(memoria, tipo, regra["direcao"])
+        area, db, byte, bit = self.interpretar_endereco(memoria, tipo, regra["direcao"])
 
         if area != "M":
             raise ValueError("A escrita e permitida apenas na memoria M.")
@@ -232,15 +244,17 @@ class ComunicacaoCLP:
         if regra["direcao"] != "CLP_PARA_SERVIDOR":
             raise ValueError("A regra nao permite leitura do CLP.")
 
-        area, byte, bit = self.interpretar_endereco(memoria, tipo, regra["direcao"])
+        area, db, byte, bit = self.interpretar_endereco(memoria, tipo, regra["direcao"])
 
         # Define quantos bytes serao lidos
         if tipo == "BOOL":
             tamanho = 1
-        elif tipo == "INT":
+        elif tipo in ("WORD", "INT"):
             tamanho = 2
-        elif tipo == "REAL":
+        elif tipo in ("DWORD", "DINT", "REAL"):
             tamanho = 4
+        elif tipo == "BYTE":
+            tamanho = 1
         elif tipo == "STRING":
             tamanho = tamanho_string + 2
         else:
@@ -253,7 +267,7 @@ class ComunicacaoCLP:
                 cliente = self.conectar(ip)
 
                 # Le a area MK (memoria) ou PA (saida)
-                dados = cliente.read_area(self.obter_area(area), 0, byte, tamanho)
+                dados = cliente.read_area(self.obter_area(area), db, byte, tamanho)
 
                 if tipo == "BOOL":
                     # Extrai somente o bit solicitado
