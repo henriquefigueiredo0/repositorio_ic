@@ -124,7 +124,11 @@ def criar_blueprint(servico):
     def baixar_arquivo(ensaio_id, nome):
         try:
             caminho = servico.arquivo(ensaio_id, nome)
-            return send_file(caminho, as_attachment=nome != "grafico")
+            return send_file(
+                caminho,
+                as_attachment=nome != "grafico",
+                download_name=caminho.name,
+            )
         except Exception as erro:
             return erro_api(erro)
 

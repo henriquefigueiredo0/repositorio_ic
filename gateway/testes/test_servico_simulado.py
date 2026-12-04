@@ -1,6 +1,7 @@
 import tempfile
 import time
 import unittest
+import zipfile
 
 from pathlib import Path
 
@@ -46,6 +47,13 @@ class TestServicoSimulado(unittest.TestCase):
             self.assertTrue(final["metricas"])
             self.assertTrue(servico.arquivo(ensaio["id"], "dados").is_file())
             self.assertTrue(servico.arquivo(ensaio["id"], "grafico").is_file())
+            pacote = servico.arquivo(ensaio["id"], "pacote_csv")
+            self.assertEqual(pacote.name, "SIM-001_csvs.zip")
+            with zipfile.ZipFile(pacote) as arquivo_zip:
+                self.assertEqual(set(arquivo_zip.namelist()), {
+                    "SIM-001/dados_brutos.csv", "SIM-001/metricas.csv",
+                    "SIM-001/telemetria.csv", "SIM-001/recursos.csv",
+                })
             servico.encerrar()
 
     def test_falha_de_conexao_e_registrada_sem_travar(self):

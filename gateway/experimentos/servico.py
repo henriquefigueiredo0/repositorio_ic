@@ -1,6 +1,9 @@
 import json
+import re
 import threading
+import unicodedata
 import uuid
+import zipfile
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -220,6 +223,9 @@ class ServicoExperimentos:
         return dados[-limite:] if limite and len(dados) > limite else dados
 
     def arquivo(self, ensaio_id, nome):
+        if nome == "pacote_csv":
+            return self._gerar_pacote_csv(ensaio_id)
+
         permitidos = {
             "dados": "dados_brutos.csv", "metricas": "metricas.csv",
             "telemetria": "telemetria.csv", "recursos": "recursos.csv",
@@ -231,6 +237,31 @@ class ServicoExperimentos:
         caminho = self.pasta_dados / ensaio_id / permitidos[nome]
         if not caminho.is_file():
             raise KeyError("Arquivo ainda não está disponível.")
+        return caminho
+
+    def _gerar_pacote_csv(self, ensaio_id):
+        ensaio = self.persistencia.obter_ensaio(ensaio_id)
+        pasta_ensaio = self.pasta_dados / ensaio_id
+        arquivos = (
+            "dados_brutos.csv", "metricas.csv", "telemetria.csv", "recursos.csv",
+        )
+        ausentes = [nome for nome in arquivos if not (pasta_ensaio / nome).is_file()]
+        if ausentes:
+            raise KeyError("Os CSVs deste ensaio ainda não estão disponíveis.")
+
+        codigo = unicodedata.normalize("NFKD", ensaio.get("codigo") or "ensaio")
+        codigo = codigo.encode("ascii", "ignore").decode("ascii")
+        codigo = re.sub(r"[^A-Za-z0-9._-]+", "_", codigo).strip("._-") or "ensaio"
+        caminho = pasta_ensaio / f"{codigo}_csvs.zip"
+        temporario = caminho.with_suffix(".zip.tmp")
+        try:
+            with zipfile.ZipFile(temporario, "w", compression=zipfile.ZIP_DEFLATED) as pacote:
+                for nome in arquivos:
+                    pacote.write(pasta_ensaio / nome, arcname=f"{codigo}/{nome}")
+            temporario.replace(caminho)
+        finally:
+            if temporario.exists():
+                temporario.unlink()
         return caminho
 
     def comparar(self, ids):

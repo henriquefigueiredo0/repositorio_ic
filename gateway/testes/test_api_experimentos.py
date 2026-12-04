@@ -53,6 +53,19 @@ class TestApiExperimentos(unittest.TestCase):
         resposta = self.cliente.post(f"/api/ensaios/{ensaio_id}/finalizar", json={})
         self.assertEqual(resposta.status_code, 202)
 
+        limite = time.monotonic() + 6
+        while time.monotonic() < limite:
+            concluido = self.servico.obter(ensaio_id)["status"] in {"CONCLUIDO", "CONCLUIDO_COM_RESSALVAS"}
+            arquivos_prontos = (self.servico.pasta_dados / ensaio_id / "metricas.csv").is_file()
+            if concluido and arquivos_prontos:
+                break
+            time.sleep(.05)
+        resposta = self.cliente.get(f"/api/ensaios/{ensaio_id}/arquivos/pacote_csv")
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.mimetype, "application/zip")
+        self.assertIn("API-001_csvs.zip", resposta.headers["Content-Disposition"])
+        resposta.close()
+
 
 if __name__ == "__main__":
     unittest.main()

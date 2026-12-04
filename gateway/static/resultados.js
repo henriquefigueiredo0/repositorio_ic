@@ -82,6 +82,7 @@ async function mostrarResultado(id) {
         document.getElementById("titulo-resultado").textContent = `${ensaio.codigo} — ${ROTULOS_CENARIOS[ensaio.cenario] || ensaio.cenario}`;
         const links = document.getElementById("links-resultado"); links.replaceChildren();
         if (["CONCLUIDO", "CONCLUIDO_COM_RESSALVAS"].includes(ensaio.status)) {
+            adicionarLink(links, id, "pacote_csv", "Baixar todos os CSVs (.zip)");
             adicionarLink(links, id, "dados", "CSV bruto"); adicionarLink(links, id, "metricas", "CSV métricas");
             adicionarLink(links, id, "telemetria", "CSV telemetria"); adicionarLink(links, id, "recursos", "CSV recursos");
             adicionarLink(links, id, "metadados", "Metadados"); adicionarLink(links, id, "grafico", "SVG");
